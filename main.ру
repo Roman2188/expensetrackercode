@@ -1,0 +1,37 @@
+from datetime import date
+
+from tracker.core import ExpenseRepository, ExpenseService
+
+MENU = "\n1-Добавить  2-Отчет  3-Удалить  4-Экспорт  0-Выход"
+
+
+def main():
+    service = ExpenseService(ExpenseRepository())
+    while True:
+        print(MENU)
+        cmd = input("> ").strip()
+        try:
+            if cmd == "1":
+                new_id = service.add(
+                    input("Сумма: "), input("Категория: "),
+                    input("Дата (ГГГГ-ММ-ДД): ") or date.today().isoformat())
+                print("Добавлена запись №", new_id)
+            elif cmd == "2":
+                data = service.report(input("С: "), input("По: "))
+                for name, total in data.items():
+                    print(f"{name:<15}{total:>10.2f}")
+                print(f"{'ИТОГО':<15}{sum(data.values()):>10.2f}")
+            elif cmd == "3":
+                ok = service.repo.delete(int(input("Номер: ")))
+                print("Удалено" if ok else "Запись не найдена")
+            elif cmd == "4":
+                n = service.export_csv("report.csv", "0000-01-01", "9999-12-31")
+                print("Выгружено записей:", n)
+            elif cmd == "0":
+                break
+        except ValueError as error:
+            print("Ошибка:", error)
+
+
+if __name__ == "__main__":
+    main()

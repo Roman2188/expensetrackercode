@@ -1,0 +1,74 @@
+import csv
+import sqlite3
+from dataclasses import dataclass
+from datetime import date
+
+
+@dataclass
+class Expense:
+    amount: float
+    category: str
+    day: str
+    note: str = ""
+
+
+class ExpenseRepository:
+    """Хранение расходов в базе SQLite."""
+
+    def __init__(self, path="expenses.db"):
+        self.db = sqlite3.connect(path)
+        self.db.execute(
+            "CREATE TABLE IF NOT EXISTS expenses("
+            "id INTEGER PRIMARY KEY AUTOINCREMENT,"
+            "amount REAL NOT NULL, category TEXT NOT NULL,"
+            "day TEXT NOT NULL, note TEXT)")
+
+    def add(self, e):
+        with self.db:
+            cur = self.db.execute(
+                "INSERT INTO expenses(amount, category, day, note) "
+                "VALUES (?, ?, ?, ?)", (e.amount, e.category, e.day, e.note))
+        return cur.lastrowid
+
+    def delete(self, expense_id):
+        with self.db:
+            cur = self.db.execute(
+                "DELETE FROM expenses WHERE id = ?", (expense_id,))
+        return cur.rowcount == 1
+
+    def between(self, start, end):
+        rows = self.db.execute(
+            "SELECT amount, category, day, note FROM expenses "
+            "WHERE day BETWEEN ? AND ? ORDER BY day", (start, end))
+        return [Expense(*r) for r in rows]
+
+
+class ExpenseService:
+    """Бизнес-логика: проверка данных, отчеты, экспорт."""
+
+    def __init__(self, repo):
+        self.repo = repo
+
+    def add(self, amount, category, day, note=""):
+        amount = float(str(amount).replace(",", "."))
+        if not 0 < amount < 1_000_000_000:
+            raise ValueError("Сумма должна быть положительным числом")
+        category = category.strip()
+        if not category:
+            raise ValueError("Не указана категория")
+        date.fromisoformat(day)
+        return self.repo.add(Expense(round(amount, 2), category, day, note))
+
+    def report(self, start, end):
+        totals = {}
+        for e in self.repo.between(start, end):
+            totals[e.category] = round(totals.get(e.category, 0) + e.amount, 2)
+        return dict(sorted(totals.items(), key=lambda x: -x[1]))
+
+    def export_csv(self, path, start, end):
+        rows = self.repo.between(start, end)
+        with open(path, "w", newline="", encoding="utf-8-sig") as f:
+            writer = csv.writer(f, delimiter=";")
+            writer.writerow(["Дата", "Категория", "Сумма", "Комментарий"])
+            writer.writerows([e.day, e.category, e.amount, e.note] for e in rows)
+        return len(rows)
